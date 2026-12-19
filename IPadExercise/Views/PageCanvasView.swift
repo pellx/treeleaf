@@ -103,7 +103,9 @@ final class PageCanvas: PKCanvasView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = .systemGray5
+        // 必须透明：PKCanvasView 会把背景色画在内部的笔迹层上，盖住下面的页面图片。
+        // 灰色底由 SwiftUI 外层的 .background 提供。
+        backgroundColor = .clear
         isOpaque = false
         contentInsetAdjustmentBehavior = .never
         alwaysBounceVertical = true

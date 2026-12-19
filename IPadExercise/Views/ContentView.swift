@@ -19,6 +19,7 @@ struct ContentView: View {
                         pageKey: pageIndex,
                         drawing: drawingBinding(for: pageIndex)
                     )
+                    .background(Color(.systemGray5))
                     .ignoresSafeArea(edges: .bottom)
                     // 换文件时重建画布，避免沿用上一个文件的背景和笔迹。
                     .id(ObjectIdentifier(document))
@@ -30,6 +31,7 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
         }
+        .onAppear(perform: loadDemoFileIfRequested)
         .fileImporter(isPresented: $showImporter,
                       allowedContentTypes: [.pdf, .image],
                       allowsMultipleSelection: false) { result in
@@ -92,6 +94,22 @@ struct ContentView: View {
             get: { drawings[page] ?? PKDrawing() },
             set: { drawings[page] = $0 }
         )
+    }
+
+    /// 仅调试版：CI 用 `--demo-file <路径>` 启动时自动打开文件，并在第 1 页画一个红框，
+    /// 用于模拟器截图核对页面显示和笔迹对齐。TestFlight（Release）版不包含。
+    private func loadDemoFileIfRequested() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard document == nil,
+              let i = args.firstIndex(of: "--demo-file"), i + 1 < args.count else { return }
+        do {
+            document = try ImportedDocument.load(from: URL(fileURLWithPath: args[i + 1]))
+            drawings[0] = DemoDrawing.rectangle(CGRect(x: 80, y: 80, width: 500, height: 160))
+        } catch {
+            importError = error.localizedDescription
+        }
+        #endif
     }
 
     private func handleImport(_ result: Result<[URL], Error>) {

@@ -1,6 +1,6 @@
 name: iOS 编译与 TestFlight
 
-# PR：只在模拟器上编译检查（不需要任何密钥）。
+# 每次推送和 PR：模拟器编译并截图（不需要任何密钥），截图在运行页面的 Artifacts 里。
 # 推送到 main 或手动运行：签名、归档并上传到 TestFlight。
 on:
   push:
@@ -13,11 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-check:
-    name: 编译检查（模拟器）
-    if: github.event_name == 'pull_request'
+  simulator:
+    name: 模拟器编译 + 截图核对
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -29,14 +28,55 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
-      - name: 编译
+      - name: 启动 iPad 模拟器
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devs = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
+          ipads = [d for d in devs if "iPad Pro" in d["name"]] or [d for d in devs if "iPad" in d["name"]]
+          print(ipads[-1]["udid"])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: 编译（Debug，模拟器）
         run: |
           xcodebuild build \
             -project IPadExercise.xcodeproj \
             -scheme IPadExercise \
-            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build \
             -quiet \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: 截图
+        run: |
+          APP=build/Build/Products/Debug-iphonesimulator/IPadExercise.app
+          BID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl status_bar "$UDID" override --time 9:41 || true
+          mkdir -p screenshots
+          shot() {  # 名称 启动参数...
+            name=$1; shift
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" "$@"
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+          }
+          shot 01-empty
+          shot 02-pdf --demo-file "$PWD/ci/sample.pdf"
+          shot 03-image --demo-file "$PWD/ci/sample.png"
+          xcrun simctl spawn "$UDID" log show --last 3m --predicate "process == \"IPadExercise\"" --style compact > screenshots/app-log.txt 2>&1 || true
+
+      - name: 上传截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: ignore
 
   testflight:
     name: 签名并上传 TestFlight
