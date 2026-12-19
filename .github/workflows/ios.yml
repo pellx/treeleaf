@@ -61,7 +61,7 @@ jobs:
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
-            echo "::error::缺少配置:$missing（见 docs/SETUP-CI.md）"
+            echo "::error::缺少配置:${missing}（见 docs/SETUP-CI.md）"
             exit 1
           fi
 
