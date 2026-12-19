@@ -1,0 +1,125 @@
+name: iOS 编译与 TestFlight
+
+# PR：只在模拟器上编译检查（不需要任何密钥）。
+# 推送到 main 或手动运行：签名、归档并上传到 TestFlight。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-check:
+    name: 编译检查（模拟器）
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 环境信息
+        run: xcodebuild -version && sw_vers
+
+      - name: 生成 Xcode 工程
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: 编译
+        run: |
+          xcodebuild build \
+            -project IPadExercise.xcodeproj \
+            -scheme IPadExercise \
+            -destination 'generic/platform=iOS Simulator' \
+            -quiet \
+            CODE_SIGNING_ALLOWED=NO
+
+  testflight:
+    name: 签名并上传 TestFlight
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      BUNDLE_ID: ${{ vars.BUNDLE_ID }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 检查配置
+        run: |
+          missing=""
+          for name in TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 BUNDLE_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::缺少配置:$missing（见 docs/SETUP-CI.md）"
+            exit 1
+          fi
+
+      - name: 环境信息
+        run: xcodebuild -version && sw_vers
+
+      - name: 生成 Xcode 工程
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: 写入 App Store Connect API 密钥
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: 归档（Release，自动签名）
+        run: |
+          xcodebuild archive \
+            -project IPadExercise.xcodeproj \
+            -scheme IPadExercise \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/IPadExercise.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            -quiet \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+      - name: 导出并上传到 TestFlight
+        run: |
+          sed "s/__TEAM_ID__/$TEAM_ID/" ci/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/IPadExercise.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "已上传 build $BUILD_NUMBER，App Store Connect 处理完成后会出现在 TestFlight（通常 5–30 分钟）。" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 删除密钥文件
+        if: always()
+        run: rm -f "$KEY_PATH"
+
+      - name: 推送通知到 iPad（ntfy，可选）
+        if: always() && env.NTFY_TOPIC != ''
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            msg="build $BUILD_NUMBER 已上传 TestFlight，处理完即可在 iPad 上安装"
+          else
+            msg="build $BUILD_NUMBER 失败：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
+          curl -s -d "$msg" "https://ntfy.sh/$NTFY_TOPIC" > /dev/null || true

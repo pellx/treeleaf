@@ -209,3 +209,4 @@ docs/screenshots/ 界面截图
 13. **控制 AI 的五条原则**：① 状态放在文件里，不放在聊天记忆里；② 角色分离，核对者用全新上下文；③ 任务切小，每个都带验收标准；④ 结果要能被机器验证（编译、单元测试、截图）；⑤ 在关键节点设置人工检查点。
 14. **框架白板**：协作框架已画成 Whiteboard：https://claude.ai/artifact/BQecynJcDUxX28Dip96rsf
 15. **推送提醒**：agent 完成任务或需要批示时，通过 ntfy 推送到 iPad。用工具自带的 notify 钩子兜底，再用提示词要求主会话在检查点主动推送（见第 7.5 节）。
+16. **编译方式**：没有 Mac，只有 Windows 电脑和 iPad；有 Apple Developer 账号。决定代码放在 GitHub 仓库，用 GitHub Actions 的 macOS 机器编译、签名，上传到 TestFlight，iPad 通过 TestFlight 安装（配置见 `docs/SETUP-CI.md`）。因此第 7.5 节中的 `xcodebuild build` 由 CI 执行；PR 只做模拟器编译检查，推送到 main 时发布 TestFlight；CI 结束时可通过 ntfy 推送结果到 iPad。界面核对以 iPad 真机为主，模拟器截图以后可以加到 CI 里。

@@ -2,26 +2,10 @@
 
 需求见 [docs/PLAN.md](docs/PLAN.md)，任务进度见 [docs/TASKS.md](docs/TASKS.md)，核对记录见 [docs/REVIEW.md](docs/REVIEW.md)。
 
-## 在 Mac 上编译
+## 编译与安装
 
-需要 Xcode 15 或更新版本，以及 XcodeGen。
+没有 Mac：用 GitHub Actions 在云端编译，上传到 TestFlight，再装到 iPad。一次性配置步骤见 [docs/SETUP-CI.md](docs/SETUP-CI.md)。
 
-```bash
-brew install xcodegen
-```
-
-```bash
-xcodegen generate
-```
-
-```bash
-open IPadExercise.xcodeproj
-```
-
-在 Xcode 的 Signing & Capabilities 里选择自己的 Team，然后连上 iPad 运行。
-
-命令行编译检查（不签名）：
-
-```bash
-xcodebuild -project IPadExercise.xcodeproj -scheme IPadExercise -destination 'generic/platform=iOS Simulator' build
-```
+- 推送到 `main`：编译、签名并上传 TestFlight（[.github/workflows/ios.yml](.github/workflows/ios.yml)）。
+- 提交 PR：只在模拟器上做编译检查。
+- 工程由 [project.yml](project.yml)（XcodeGen）生成，仓库里不存 `.xcodeproj`。

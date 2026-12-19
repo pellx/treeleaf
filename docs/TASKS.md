@@ -3,9 +3,10 @@
 > 来源：`docs/PLAN.md` 第 7 节。一次只做一个任务；每个任务完成后等真机确认再进入下一个。
 > 状态：⬜ 未开始 · 🔧 已写代码，待编译/真机确认 · ✅ 已确认
 
-## T0 工程骨架 🔧
-- XcodeGen `project.yml`：iPadOS 17+，仅 iPad，SwiftUI 入口。
-- 验收：Mac 上 `xcodegen generate` 成功，`xcodebuild build` 通过，模拟器能启动到空白首页。
+## T0 工程骨架 + CI 🔧
+- XcodeGen `project.yml`：iPadOS 17+，仅 iPad，SwiftUI 入口，App 图标。
+- GitHub Actions（`.github/workflows/ios.yml`）：PR 模拟器编译检查；main 签名并上传 TestFlight；可选 ntfy 推送。
+- 验收：Actions 运行成功，build 出现在 TestFlight，iPad 能安装并打开到空白首页。
 
 ## T1 PDF/图片导入 + PencilKit 书写区 🔧
 - 文件选择器导入 PDF 或图片；PDF 按页显示，可翻页。
